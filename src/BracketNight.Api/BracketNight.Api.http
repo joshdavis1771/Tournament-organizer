@@ -48,3 +48,50 @@ POST {{host}}/api/players
 Content-Type: application/json
 
 { }
+
+### ---------- Tournaments ----------
+
+### Create a tournament
+POST {{host}}/api/tournaments
+Content-Type: application/json
+
+{
+  "name": "Friday Night Fights",
+  "gameId": 1,
+  "startsAt": "2026-12-25T19:00:00Z",
+  "maxPlayers": 8
+}
+
+### Get it (should show Status "Open" and a 6-character JoinCode)
+GET {{host}}/api/tournaments/1
+
+### List tournaments
+GET {{host}}/api/tournaments
+
+### Update it
+PUT {{host}}/api/tournaments/1
+Content-Type: application/json
+
+{
+  "name": "Friday Night Fights #1",
+  "startsAt": "2026-12-25T19:30:00Z",
+  "maxPlayers": 16
+}
+
+### Should fail: unknown game (400)
+POST {{host}}/api/tournaments
+Content-Type: application/json
+
+{ "name": "Bad", "gameId": 999, "startsAt": "2026-12-25T19:00:00Z", "maxPlayers": 8 }
+
+### Should fail: too few players (400)
+POST {{host}}/api/tournaments
+Content-Type: application/json
+
+{ "name": "Bad", "gameId": 1, "startsAt": "2026-12-25T19:00:00Z", "maxPlayers": 1 }
+
+### Should fail: not found (404)
+GET {{host}}/api/tournaments/999
+
+### Delete it (204)
+DELETE {{host}}/api/tournaments/1
