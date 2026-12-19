@@ -1,4 +1,7 @@
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -20,7 +23,7 @@ public static class DatabaseInitialiser
 
     if (db.Database.IsSqlite())
     {
-      await db.Database.EnsureCreatedAsync();
+      await CreateSqliteDatabaseAsync(db, logger);
     }
     else if (environment.IsDevelopment())
     {
@@ -46,6 +49,47 @@ public static class DatabaseInitialiser
     if (environment.IsDevelopment())
     {
       await DevelopmentSeeder.SeedAsync(scope.ServiceProvider, logger);
+    }
+  }
+
+  // EnsureCreated doesn't update an existing database, so a SQLite file made by an older
+  // version of the model would break the app. A fingerprint of the schema is stored in
+  // the file; if the model has changed since, the database is thrown away and made again.
+  // Only ever used for local SQLite databases, never SQL Server.
+  private static async Task CreateSqliteDatabaseAsync(BracketNightDbContext db, ILogger logger)
+  {
+    var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(db.Database.GenerateCreateScript())));
+
+    if (!await db.Database.EnsureCreatedAsync())
+    {
+      var stored = await ReadFingerprintAsync(db);
+      if (stored == fingerprint)
+      {
+        return;
+      }
+
+      logger.LogWarning("The local SQLite database was made for an older schema, so it's being recreated.");
+      await db.Database.EnsureDeletedAsync();
+      await db.Database.EnsureCreatedAsync();
+    }
+
+    await db.Database.ExecuteSqlRawAsync("CREATE TABLE IF NOT EXISTS __SchemaFingerprint (Value TEXT NOT NULL)");
+    await db.Database.ExecuteSqlRawAsync("DELETE FROM __SchemaFingerprint");
+    await db.Database.ExecuteSqlAsync($"INSERT INTO __SchemaFingerprint (Value) VALUES ({fingerprint})");
+  }
+
+  private static async Task<string?> ReadFingerprintAsync(BracketNightDbContext db)
+  {
+    try
+    {
+      return await db.Database
+        .SqlQueryRaw<string>("SELECT Value FROM __SchemaFingerprint")
+        .FirstOrDefaultAsync();
+    }
+    catch (Exception)
+    {
+      // No fingerprint table: the file predates this check
+      return null;
     }
   }
 }

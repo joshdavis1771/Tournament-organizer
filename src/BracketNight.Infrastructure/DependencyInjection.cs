@@ -1,6 +1,8 @@
 using BracketNight.Core.Interfaces;
 using BracketNight.Infrastructure.Data;
+using BracketNight.Infrastructure.Identity;
 using BracketNight.Infrastructure.Repositories;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -39,6 +41,20 @@ public static class DependencyInjection
     services.AddScoped<ITournamentRepository, TournamentRepository>();
     services.AddScoped<IMatchRepository, MatchRepository>();
     services.AddScoped<IRatingRepository, RatingRepository>();
+
+    // ASP.NET Core Identity: accounts stored in the same database. AddApiEndpoints adds
+    // the SignInManager and the token providers that bearer-token sign-in needs.
+    services
+      .AddIdentityCore<AppUser>(options =>
+      {
+        options.User.RequireUniqueEmail = true;
+        options.Password.RequiredLength = 8;
+        options.Password.RequireNonAlphanumeric = false;
+        options.Lockout.MaxFailedAccessAttempts = 5;
+      })
+      .AddEntityFrameworkStores<BracketNightDbContext>()
+      .AddApiEndpoints();
+    services.AddScoped<AccountService>();
 
     return services;
   }

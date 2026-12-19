@@ -34,6 +34,11 @@ public class MatchConfiguration : IEntityTypeConfiguration<Match>
       .HasForeignKey(match => match.WinnerEntryId)
       .OnDelete(DeleteBehavior.NoAction);
 
+    builder.HasOne(match => match.ClaimedByEntry)
+      .WithMany()
+      .HasForeignKey(match => match.ClaimedByEntryId)
+      .OnDelete(DeleteBehavior.NoAction);
+
     builder.HasOne(match => match.NextMatch)
       .WithMany()
       .HasForeignKey(match => match.NextMatchId)

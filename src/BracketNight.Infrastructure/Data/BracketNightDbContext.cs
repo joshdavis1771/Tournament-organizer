@@ -1,12 +1,16 @@
 using BracketNight.Core.Entities;
 using BracketNight.Core.Interfaces;
+using BracketNight.Infrastructure.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace BracketNight.Infrastructure.Data;
 
+// IdentityDbContext adds the AspNetUsers, AspNetRoles and related tables, so accounts
+// live in the same database as everything else
 public class BracketNightDbContext(DbContextOptions<BracketNightDbContext> options)
-  : DbContext(options), IUnitOfWork
+  : IdentityDbContext<AppUser>(options), IUnitOfWork
 {
   public DbSet<Game> Games => Set<Game>();
   public DbSet<Player> Players => Set<Player>();
@@ -17,6 +21,7 @@ public class BracketNightDbContext(DbContextOptions<BracketNightDbContext> optio
 
   protected override void OnModelCreating(ModelBuilder modelBuilder)
   {
+    // Configures the Identity tables
     base.OnModelCreating(modelBuilder);
 
     // Picks up every IEntityTypeConfiguration in Data/Configurations

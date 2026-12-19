@@ -6,7 +6,8 @@ using BracketNight.Core.Interfaces;
 namespace BracketNight.Core.Services;
 
 // Applies the tournament rules and saves each change in one transaction.
-// Controllers call this for anything that changes a tournament.
+// Controllers call this for anything that changes a tournament. userId is the
+// signed-in user's account id; organiser-only actions check it.
 public class TournamentService(
   ITournamentRepository tournaments,
   IGameRepository games,
@@ -17,7 +18,7 @@ public class TournamentService(
 {
   private const int JoinCodeAttempts = 10;
 
-  public async Task<Tournament> CreateAsync(string organiserId, int gameId, string name, DateTime startsAt, int maxPlayers)
+  public async Task<Tournament> CreateAsync(string userId, int gameId, string name, DateTime startsAt, int maxPlayers)
   {
     var game = await games.GetByIdAsync(gameId)
       ?? throw new RuleViolationException($"Game {gameId} doesn't exist.");
@@ -26,7 +27,7 @@ public class TournamentService(
     {
       GameId = game.Id,
       Game = game,
-      OrganiserId = organiserId,
+      OrganiserId = userId,
       Format = TournamentFormat.SingleElimination,
       Status = TournamentStatus.Open,
       JoinCode = await GenerateUniqueJoinCodeAsync()
@@ -38,17 +39,19 @@ public class TournamentService(
     return tournament;
   }
 
-  public async Task<Tournament> UpdateAsync(int tournamentId, string name, DateTime startsAt, int maxPlayers)
+  public async Task<Tournament> UpdateAsync(int tournamentId, string userId, string name, DateTime startsAt, int maxPlayers)
   {
     var tournament = await GetAsync(tournamentId);
+    tournament.EnsureOrganiser(userId, "change this tournament");
     tournament.UpdateDetails(name, ToUtc(startsAt), maxPlayers);
     await unitOfWork.SaveChangesAsync();
     return tournament;
   }
 
-  public async Task DeleteAsync(int tournamentId)
+  public async Task DeleteAsync(int tournamentId, string userId)
   {
     var tournament = await GetAsync(tournamentId);
+    tournament.EnsureOrganiser(userId, "delete this tournament");
     if (tournament.Status != TournamentStatus.Open)
     {
       throw new ConflictException("A tournament can only be deleted before it starts.");
@@ -58,34 +61,37 @@ public class TournamentService(
     await unitOfWork.SaveChangesAsync();
   }
 
-  public async Task<Tournament> JoinAsync(string joinCode, int playerId)
+  public async Task<Tournament> JoinAsync(string joinCode, string userId)
   {
     var tournament = await tournaments.GetByJoinCodeAsync(joinCode.Trim().ToUpperInvariant())
       ?? throw new NotFoundException("No tournament has that join code.");
 
-    var player = await players.GetByIdAsync(playerId)
-      ?? throw new NotFoundException($"Player {playerId} doesn't exist.");
+    var player = await players.GetByUserIdAsync(userId)
+      ?? throw new NotFoundException("Your account doesn't have a player profile.");
 
     tournament.AddEntry(player, clock.GetUtcNow().UtcDateTime);
     await unitOfWork.SaveChangesAsync();
     return tournament;
   }
 
-  public async Task RemoveEntryAsync(int tournamentId, int entryId)
+  public async Task RemoveEntryAsync(int tournamentId, int entryId, string userId)
   {
     var tournament = await GetAsync(tournamentId);
+    tournament.EnsureOrganiser(userId, "remove players");
     tournament.RemoveEntry(entryId);
     await unitOfWork.SaveChangesAsync();
   }
 
   // Closes sign-ups, seeds the players and builds the bracket
-  public async Task<Tournament> StartAsync(int tournamentId)
+  public async Task<Tournament> StartAsync(int tournamentId, string userId)
   {
     var tournament = await GetAsync(tournamentId);
+    tournament.EnsureOrganiser(userId, "start this tournament");
 
     // Seed by each player's rating in this tournament's game
     var playerRatings = await ratings.GetForPlayersAsync(tournament.GameId, tournament.Entries.Select(e => e.PlayerId));
     tournament.Start(playerRatings.ToDictionary(r => r.PlayerId, r => r.Value));
+
     await unitOfWork.SaveChangesAsync();
     return tournament;
   }

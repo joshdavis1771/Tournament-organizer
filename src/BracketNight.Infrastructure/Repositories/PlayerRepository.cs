@@ -15,6 +15,9 @@ public class PlayerRepository(BracketNightDbContext db) : IPlayerRepository
   public Task<Player?> GetByIdAsync(int id) =>
     db.Players.FirstOrDefaultAsync(player => player.Id == id);
 
+  public Task<Player?> GetByUserIdAsync(string userId) =>
+    db.Players.FirstOrDefaultAsync(player => player.UserId == userId);
+
   public Task<bool> GamerTagExistsAsync(string gamerTag, int? exceptId = null) =>
     db.Players.AnyAsync(player => player.GamerTag == gamerTag && player.Id != exceptId);
 

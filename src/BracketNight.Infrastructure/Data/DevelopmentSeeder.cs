@@ -1,6 +1,8 @@
 using BracketNight.Core.Brackets;
 using BracketNight.Core.Entities;
 using BracketNight.Core.Ratings;
+using BracketNight.Infrastructure.Identity;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -27,8 +29,11 @@ public static class DevelopmentSeeder
     "Taylor", "Jamie", "Quinn", "Avery", "Rowan", "Kai"
   ];
 
-  // The demo players' account ids. Sam (demo-user-1) organises the demo tournaments.
-  public static string DemoUserId(int index) => $"demo-user-{index + 1}";
+  // Every demo account signs in with its email (sam@example.com, alex@example.com, ...)
+  // and this password. Sam organises the demo tournaments. Development only.
+  public const string DemoPassword = "BracketNight1";
+
+  public static string DemoEmail(string gamerTag) => $"{gamerTag.ToLowerInvariant()}@example.com";
 
   public static async Task SeedAsync(IServiceProvider services, ILogger logger)
   {
@@ -40,31 +45,45 @@ public static class DevelopmentSeeder
 
     var now = services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
 
+    var userManager = services.GetRequiredService<UserManager<AppUser>>();
+    var players = new List<Player>();
+    foreach (var tag in GamerTags)
+    {
+      var user = new AppUser { UserName = DemoEmail(tag), Email = DemoEmail(tag), EmailConfirmed = true };
+      var result = await userManager.CreateAsync(user, DemoPassword);
+      if (!result.Succeeded)
+      {
+        throw new InvalidOperationException($"Couldn't create demo user {tag}: {string.Join(" ", result.Errors.Select(e => e.Description))}");
+      }
+
+      players.Add(new Player { UserId = user.Id, GamerTag = tag });
+    }
+
     var games = GameNames.Select(name => new Game { Name = name }).ToList();
-    var players = GamerTags.Select((tag, i) => new Player { UserId = DemoUserId(i), GamerTag = tag }).ToList();
     db.Games.AddRange(games);
     db.Players.AddRange(players);
     await db.SaveChangesAsync();
+    var organiserId = players[0].UserId;
 
     var streetFighter = games[0];
     var ratings = new Dictionary<int, Rating>();
 
     // 1. A finished 12-player tournament two weeks ago. Seeds 1-4 get byes.
-    var finished = NewTournament("Street Fighter Season Opener", streetFighter, maxPlayers: 16, startsAt: now.AddDays(-14));
+    var finished = NewTournament("Street Fighter Season Opener", streetFighter, organiserId, maxPlayers: 16, startsAt: now.AddDays(-14));
     JoinAll(finished, players, finished.StartsAt.AddDays(-3));
     finished.Start(new Dictionary<int, int>());
     PlayAll(finished, ratings, streetFighter.Id, finished.StartsAt, stopAfter: int.MaxValue);
     db.Tournaments.Add(finished);
 
     // 2. An 8-player tournament in progress tonight, seeded by the ratings from the first one
-    var live = NewTournament("Friday Night Fights", streetFighter, maxPlayers: 8, startsAt: now.AddHours(-1));
+    var live = NewTournament("Friday Night Fights", streetFighter, organiserId, maxPlayers: 8, startsAt: now.AddHours(-1));
     JoinAll(live, players.Take(8), live.StartsAt.AddDays(-2));
     live.Start(ratings.ToDictionary(r => r.Key, r => r.Value.Value));
     PlayAll(live, ratings, streetFighter.Id, live.StartsAt, stopAfter: 3);
     db.Tournaments.Add(live);
 
     // 3. An open tournament next week, waiting for sign-ups
-    var open = NewTournament("Mario Kart Cup", games[2], maxPlayers: 16, startsAt: now.AddDays(7));
+    var open = NewTournament("Mario Kart Cup", games[2], organiserId, maxPlayers: 16, startsAt: now.AddDays(7));
     JoinAll(open, players.Skip(4).Take(5), now.AddDays(-1));
     db.Tournaments.Add(open);
 
@@ -72,16 +91,16 @@ public static class DevelopmentSeeder
     await db.SaveChangesAsync();
 
     logger.LogInformation(
-      "Added demo data: {Games} games, {Players} players and 3 tournaments. Join code for the open one: {JoinCode}",
-      games.Count, players.Count, open.JoinCode);
+      "Added demo data: {Games} games, {Players} players and 3 tournaments. Sign in as {Email} / {Password}. Join code for the open one: {JoinCode}",
+      games.Count, players.Count, DemoEmail(GamerTags[0]), DemoPassword, open.JoinCode);
   }
 
-  private static Tournament NewTournament(string name, Game game, int maxPlayers, DateTime startsAt) => new()
+  private static Tournament NewTournament(string name, Game game, string organiserId, int maxPlayers, DateTime startsAt) => new()
   {
     Name = name,
     Game = game,
     GameId = game.Id,
-    OrganiserId = DemoUserId(0),
+    OrganiserId = organiserId,
     MaxPlayers = maxPlayers,
     StartsAt = startsAt,
     JoinCode = Core.Services.JoinCodeGenerator.Generate()

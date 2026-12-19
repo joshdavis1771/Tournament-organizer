@@ -1,5 +1,6 @@
 using BracketNight.Core.Brackets;
 using BracketNight.Core.Entities;
+using BracketNight.Core.Enums;
 using BracketNight.Core.Exceptions;
 using BracketNight.Core.Interfaces;
 using BracketNight.Core.Ratings;
@@ -15,20 +16,39 @@ public class MatchService(
   IUnitOfWork unitOfWork,
   TimeProvider clock)
 {
-  public async Task<Tournament> ReportAsync(int matchId, int scoreOne, int scoreTwo)
+  // The organiser's report is final. A player's report waits for their opponent to
+  // agree (see MatchProgression.Claim). Anyone else gets a 403.
+  public async Task<(Tournament Tournament, ReportOutcome Outcome)> ReportAsync(int matchId, string userId, int scoreOne, int scoreTwo)
   {
     var (tournament, match) = await LoadAsync(matchId);
+    var now = clock.GetUtcNow().UtcDateTime;
 
-    MatchProgression.Report(tournament, match, scoreOne, scoreTwo, clock.GetUtcNow().UtcDateTime);
-    await UpdateRatingsAsync(tournament, match);
+    ReportOutcome outcome;
+    if (tournament.IsOrganisedBy(userId))
+    {
+      MatchProgression.Report(tournament, match, scoreOne, scoreTwo, now);
+      outcome = ReportOutcome.Recorded;
+    }
+    else
+    {
+      var reporter = tournament.EntryForUser(userId)
+        ?? throw new ForbiddenException("Only the two players or the organiser can report this match.");
+      outcome = MatchProgression.Claim(tournament, match, reporter, scoreOne, scoreTwo, now);
+    }
+
+    if (outcome == ReportOutcome.Recorded)
+    {
+      await UpdateRatingsAsync(tournament, match);
+    }
 
     await unitOfWork.SaveChangesAsync();
-    return tournament;
+    return (tournament, outcome);
   }
 
-  public async Task<Tournament> CorrectAsync(int matchId, int scoreOne, int scoreTwo)
+  public async Task<Tournament> CorrectAsync(int matchId, string userId, int scoreOne, int scoreTwo)
   {
     var (tournament, match) = await LoadAsync(matchId);
+    tournament.EnsureOrganiser(userId, "change a result");
     var winnerBefore = match.WinnerEntry;
 
     MatchProgression.Correct(tournament, match, scoreOne, scoreTwo);

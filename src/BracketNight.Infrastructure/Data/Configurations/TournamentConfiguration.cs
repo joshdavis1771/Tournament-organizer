@@ -1,5 +1,6 @@
 using BracketNight.Core.Entities;
 using BracketNight.Core.Services;
+using BracketNight.Infrastructure.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -11,6 +12,10 @@ public class TournamentConfiguration : IEntityTypeConfiguration<Tournament>
   {
     builder.Property(t => t.Name).HasMaxLength(100).IsRequired();
     builder.Property(t => t.OrganiserId).HasMaxLength(450).IsRequired();
+    builder.HasOne<AppUser>()
+      .WithMany()
+      .HasForeignKey(t => t.OrganiserId)
+      .OnDelete(DeleteBehavior.Restrict);
     builder.Property(t => t.JoinCode).HasMaxLength(JoinCodeGenerator.Length).IsRequired();
     builder.HasIndex(t => t.JoinCode).IsUnique();
 

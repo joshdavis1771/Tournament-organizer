@@ -7,6 +7,7 @@ public interface IPlayerRepository
 {
   Task<IReadOnlyList<Player>> GetAllAsync();
   Task<Player?> GetByIdAsync(int id);
+  Task<Player?> GetByUserIdAsync(string userId);
   Task<bool> GamerTagExistsAsync(string gamerTag, int? exceptId = null);
   void Add(Player player);
 
