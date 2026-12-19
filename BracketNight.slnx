@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/BracketNight.Api/BracketNight.Api.csproj" />
+    <Project Path="src/BracketNight.Core/BracketNight.Core.csproj" />
+    <Project Path="src/BracketNight.Infrastructure/BracketNight.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/BracketNight.Api.Tests/BracketNight.Api.Tests.csproj" />
+    <Project Path="tests/BracketNight.Core.Tests/BracketNight.Core.Tests.csproj" />
+  </Folder>
+</Solution>
