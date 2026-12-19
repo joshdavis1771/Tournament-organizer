@@ -5,9 +5,20 @@ using BracketNight.Core.Services;
 using BracketNight.Infrastructure;
 using BracketNight.Infrastructure.Data;
 using FluentValidation;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Identity;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Sign-in with bearer tokens (see AuthController). Every endpoint needs a signed-in
+// user unless it's marked [AllowAnonymous].
+builder.Services
+    .AddAuthentication(IdentityConstants.BearerScheme)
+    .AddBearerToken(IdentityConstants.BearerScheme);
+
+builder.Services.AddAuthorizationBuilder()
+    .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+    
 builder.Services
     .AddControllers(options => options.Filters.Add<ValidationFilter>())
     .AddJsonOptions(options =>
