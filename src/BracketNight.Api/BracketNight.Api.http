@@ -25,3 +25,26 @@ GET {{host}}/api/games/999
 
 ### Delete it (204)
 DELETE {{host}}/api/games/4
+
+### ---------- Players ----------
+
+### Create a player
+POST {{host}}/api/players
+Content-Type: application/json
+
+{ "gamerTag": "SamTheSlayer" }
+
+### List players
+GET {{host}}/api/players
+
+### Change gamer tag
+PUT {{host}}/api/players/1
+Content-Type: application/json
+
+{ "gamerTag": "SamTheSlayer99" }
+
+### Should fail: missing gamer tag (400)
+POST {{host}}/api/players
+Content-Type: application/json
+
+{ }
