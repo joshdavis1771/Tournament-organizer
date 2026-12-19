@@ -6,6 +6,7 @@ using BracketNight.Infrastructure;
 using BracketNight.Infrastructure.Data;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -54,10 +55,11 @@ app.UseStatusCodePages();
 
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();   // serves /openapi/v1.json
+    app.MapOpenApi().AllowAnonymous();   // was app.MapOpenApi();
 }
 
 app.UseHttpsRedirection();
+app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 

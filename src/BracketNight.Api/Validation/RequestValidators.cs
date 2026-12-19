@@ -7,7 +7,26 @@ namespace BracketNight.Api.Validation;
 
 // Input rules, kept out of the controllers. Rules that depend on what's in the database
 // (a full tournament, a gamer tag that's taken) live in Core and the controllers.
+public class RegisterRequestValidator : AbstractValidator<RegisterRequest>
+{
+  public RegisterRequestValidator()
+  {
+    RuleFor(r => r.Email).NotEmpty().WithMessage("Enter your email address.")
+      .EmailAddress().WithMessage("Enter a valid email address.");
+    RuleFor(r => r.Password).NotEmpty().WithMessage("Enter a password.")
+      .MinimumLength(8).WithMessage("A password is at least 8 characters.");
+    RuleFor(r => r.GamerTag).ValidGamerTag();
+  }
+}
 
+public class LoginRequestValidator : AbstractValidator<LoginRequest>
+{
+  public LoginRequestValidator()
+  {
+    RuleFor(r => r.Email).NotEmpty().WithMessage("Enter your email address.");
+    RuleFor(r => r.Password).NotEmpty().WithMessage("Enter your password.");
+  }
+}
 public class GameRequestValidator : AbstractValidator<GameRequest>
 {
   public GameRequestValidator()

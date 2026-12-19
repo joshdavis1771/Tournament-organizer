@@ -3,6 +3,8 @@ using BracketNight.Core.Entities;
 using BracketNight.Core.Interfaces;
 using BracketNight.Core.ReadModels;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 
 namespace BracketNight.Api.Controllers;
 
@@ -11,6 +13,7 @@ namespace BracketNight.Api.Controllers;
 public class GamesController(IGameRepository games, IRatingRepository ratings, IUnitOfWork unitOfWork) : ControllerBase
 {
   [HttpGet]
+  [AllowAnonymous]
   public async Task<ActionResult<IEnumerable<GameResponse>>> GetAll()
   {
     var all = await games.GetAllAsync();
@@ -18,6 +21,7 @@ public class GamesController(IGameRepository games, IRatingRepository ratings, I
   }
 
   [HttpGet("{id:int}")]
+  [AllowAnonymous]
   public async Task<ActionResult<GameResponse>> GetById(int id)
   {
     var game = await games.GetByIdAsync(id);
@@ -31,6 +35,7 @@ public class GamesController(IGameRepository games, IRatingRepository ratings, I
 
   // The top-rated players for a game. Only players who have played a match are listed.
   [HttpGet("{id:int}/leaderboard")]
+  [AllowAnonymous]
   public async Task<ActionResult<IEnumerable<LeaderboardRow>>> Leaderboard(int id, [FromQuery] int top = 20)
   {
     if (!await games.ExistsAsync(id))
@@ -59,6 +64,7 @@ public class GamesController(IGameRepository games, IRatingRepository ratings, I
   }
 
   [HttpPut("{id:int}")]
+  [AllowAnonymous]
   public async Task<IActionResult> Update(int id, GameRequest request)
   {
     var game = await games.GetByIdAsync(id);
