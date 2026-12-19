@@ -1,6 +1,27 @@
-@BracketNight.Api_HostAddress = http://localhost:5183
+@host = https://localhost:5001
 
-GET {{BracketNight.Api_HostAddress}}/weatherforecast/
-Accept: application/json
+### ---------- Games ----------
 
-###
+### List games (3 are added at startup)
+GET {{host}}/api/games
+
+### Get one game
+GET {{host}}/api/games/1
+
+### Create a game
+POST {{host}}/api/games
+Content-Type: application/json
+
+{ "name": "Tekken 8" }
+
+### Rename it
+PUT {{host}}/api/games/4
+Content-Type: application/json
+
+{ "name": "Tekken 8 (ranked)" }
+
+### Should fail: not found (404)
+GET {{host}}/api/games/999
+
+### Delete it (204)
+DELETE {{host}}/api/games/4
