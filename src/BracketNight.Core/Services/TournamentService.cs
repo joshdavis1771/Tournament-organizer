@@ -11,6 +11,7 @@ public class TournamentService(
   ITournamentRepository tournaments,
   IGameRepository games,
   IPlayerRepository players,
+  IRatingRepository ratings,
   IUnitOfWork unitOfWork,
   TimeProvider clock)
 {
@@ -75,6 +76,18 @@ public class TournamentService(
     var tournament = await GetAsync(tournamentId);
     tournament.RemoveEntry(entryId);
     await unitOfWork.SaveChangesAsync();
+  }
+
+  // Closes sign-ups, seeds the players and builds the bracket
+  public async Task<Tournament> StartAsync(int tournamentId)
+  {
+    var tournament = await GetAsync(tournamentId);
+
+    // Seed by each player's rating in this tournament's game
+    var playerRatings = await ratings.GetForPlayersAsync(tournament.GameId, tournament.Entries.Select(e => e.PlayerId));
+    tournament.Start(playerRatings.ToDictionary(r => r.PlayerId, r => r.Value));
+    await unitOfWork.SaveChangesAsync();
+    return tournament;
   }
 
   private async Task<Tournament> GetAsync(int tournamentId) =>

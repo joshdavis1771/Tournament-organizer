@@ -32,5 +32,6 @@ public class TournamentRepository(BracketNightDbContext db) : ITournamentReposit
     db.Tournaments
       .Include(t => t.Game)
       .Include(t => t.Entries).ThenInclude(entry => entry.Player)
+      .Include(t => t.Matches)
       .AsSplitQuery();
 }

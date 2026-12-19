@@ -69,4 +69,12 @@ public class TournamentsController(ITournamentRepository tournaments, Tournament
     await tournamentService.RemoveEntryAsync(id, entryId);
     return NoContent();
   }
+
+  // Closes sign-ups, seeds players and builds the bracket
+  [HttpPost("{id:int}/start")]
+  public async Task<ActionResult<TournamentDetailResponse>> Start(int id)
+  {
+    var tournament = await tournamentService.StartAsync(id);
+    return tournament.ToDetailResponse();
+  }
 }

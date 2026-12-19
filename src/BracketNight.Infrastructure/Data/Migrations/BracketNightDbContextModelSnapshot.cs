@@ -73,6 +73,74 @@ namespace BracketNight.Infrastructure.Data.Migrations
                     b.ToTable("Games");
                 });
 
+            modelBuilder.Entity("BracketNight.Core.Entities.Match", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("FinishedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsBye")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("NextMatchId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("PlayerOneEntryId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("PlayerOneRatingChange")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("PlayerTwoEntryId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("PlayerTwoRatingChange")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Round")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ScoreOne")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ScoreTwo")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int>("TournamentId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("WinnerEntryId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NextMatchId");
+
+                    b.HasIndex("PlayerOneEntryId");
+
+                    b.HasIndex("PlayerTwoEntryId");
+
+                    b.HasIndex("WinnerEntryId");
+
+                    b.HasIndex("TournamentId", "Round", "Position")
+                        .IsUnique();
+
+                    b.ToTable("Matches");
+                });
+
             modelBuilder.Entity("BracketNight.Core.Entities.Player", b =>
                 {
                     b.Property<int>("Id")
@@ -97,6 +165,30 @@ namespace BracketNight.Infrastructure.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("Players");
+                });
+
+            modelBuilder.Entity("BracketNight.Core.Entities.Rating", b =>
+                {
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MatchesPlayed")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Value")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Wins")
+                        .HasColumnType("int");
+
+                    b.HasKey("PlayerId", "GameId");
+
+                    b.HasIndex("GameId", "Value");
+
+                    b.ToTable("Ratings");
                 });
 
             modelBuilder.Entity("BracketNight.Core.Entities.Tournament", b =>
@@ -170,6 +262,64 @@ namespace BracketNight.Infrastructure.Data.Migrations
                     b.Navigation("Tournament");
                 });
 
+            modelBuilder.Entity("BracketNight.Core.Entities.Match", b =>
+                {
+                    b.HasOne("BracketNight.Core.Entities.Match", "NextMatch")
+                        .WithMany()
+                        .HasForeignKey("NextMatchId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("BracketNight.Core.Entities.Entry", "PlayerOneEntry")
+                        .WithMany()
+                        .HasForeignKey("PlayerOneEntryId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("BracketNight.Core.Entities.Entry", "PlayerTwoEntry")
+                        .WithMany()
+                        .HasForeignKey("PlayerTwoEntryId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("BracketNight.Core.Entities.Tournament", "Tournament")
+                        .WithMany("Matches")
+                        .HasForeignKey("TournamentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("BracketNight.Core.Entities.Entry", "WinnerEntry")
+                        .WithMany()
+                        .HasForeignKey("WinnerEntryId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.Navigation("NextMatch");
+
+                    b.Navigation("PlayerOneEntry");
+
+                    b.Navigation("PlayerTwoEntry");
+
+                    b.Navigation("Tournament");
+
+                    b.Navigation("WinnerEntry");
+                });
+
+            modelBuilder.Entity("BracketNight.Core.Entities.Rating", b =>
+                {
+                    b.HasOne("BracketNight.Core.Entities.Game", "Game")
+                        .WithMany()
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BracketNight.Core.Entities.Player", "Player")
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Game");
+
+                    b.Navigation("Player");
+                });
+
             modelBuilder.Entity("BracketNight.Core.Entities.Tournament", b =>
                 {
                     b.HasOne("BracketNight.Core.Entities.Game", "Game")
@@ -184,6 +334,8 @@ namespace BracketNight.Infrastructure.Data.Migrations
             modelBuilder.Entity("BracketNight.Core.Entities.Tournament", b =>
                 {
                     b.Navigation("Entries");
+
+                    b.Navigation("Matches");
                 });
 #pragma warning restore 612, 618
         }

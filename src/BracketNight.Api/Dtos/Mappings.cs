@@ -1,3 +1,4 @@
+using BracketNight.Core.Brackets;
 using BracketNight.Core.Entities;
 
 namespace BracketNight.Api.Dtos;
@@ -21,8 +22,34 @@ public static class Mappings
         .OrderBy(entry => entry.Seed ?? int.MaxValue)
         .ThenBy(entry => entry.JoinedAt)
         .Select(entry => entry.ToResponse())
-        .ToList());
+        .ToList(),
+      t.ToRounds());
 
   public static EntryResponse ToResponse(this Entry entry) =>
+    new(entry.Id, entry.PlayerId, entry.Player.GamerTag, entry.Seed);
+
+  public static MatchResponse ToResponse(this Match m) =>
+    new(m.Id, m.Round, m.Position,
+      m.PlayerOneEntry?.ToMatchPlayer(), m.PlayerTwoEntry?.ToMatchPlayer(),
+      m.ScoreOne, m.ScoreTwo,
+      m.WinnerEntry?.Id,
+      m.NextMatch?.Id ?? m.NextMatchId,
+      m.IsBye, m.Status,
+      m.PlayerOneRatingChange, m.PlayerTwoRatingChange);
+
+  private static IReadOnlyList<RoundResponse> ToRounds(this Tournament t)
+  {
+    var totalRounds = t.RoundCount;
+    return t.Matches
+      .GroupBy(match => match.Round)
+      .OrderBy(round => round.Key)
+      .Select(round => new RoundResponse(
+        round.Key,
+        BracketBuilder.RoundName(round.Key, totalRounds),
+        round.OrderBy(match => match.Position).Select(match => match.ToResponse()).ToList()))
+      .ToList();
+  }
+
+  private static MatchPlayerResponse ToMatchPlayer(this Entry entry) =>
     new(entry.Id, entry.PlayerId, entry.Player.GamerTag, entry.Seed);
 }

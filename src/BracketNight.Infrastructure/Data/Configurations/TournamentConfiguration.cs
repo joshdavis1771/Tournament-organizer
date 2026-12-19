@@ -30,5 +30,7 @@ public class TournamentConfiguration : IEntityTypeConfiguration<Tournament>
       .OnDelete(DeleteBehavior.Cascade);
 
     builder.Ignore(t => t.IsFull);
+    builder.Ignore(t => t.RoundCount);
+    builder.Ignore(t => t.Final);
   }
 }

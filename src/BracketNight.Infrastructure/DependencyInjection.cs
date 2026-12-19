@@ -37,6 +37,8 @@ public static class DependencyInjection
     services.AddScoped<IGameRepository, GameRepository>();
     services.AddScoped<IPlayerRepository, PlayerRepository>();
     services.AddScoped<ITournamentRepository, TournamentRepository>();
+    services.AddScoped<IMatchRepository, MatchRepository>();
+    services.AddScoped<IRatingRepository, RatingRepository>();
 
     return services;
   }

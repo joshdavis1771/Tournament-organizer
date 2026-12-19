@@ -1,6 +1,7 @@
 using BracketNight.Api.Dtos;
 using BracketNight.Core.Entities;
 using BracketNight.Core.Interfaces;
+using BracketNight.Core.ReadModels;
 using Microsoft.AspNetCore.Mvc;
 
 namespace BracketNight.Api.Controllers;
@@ -19,16 +20,17 @@ public class PlayersController(IPlayerRepository players, IUnitOfWork unitOfWork
     return Ok(all.Select(player => player.ToResponse()));
   }
 
+  // A player's profile: ratings per game, totals and recent matches
   [HttpGet("{id:int}")]
-  public async Task<ActionResult<PlayerResponse>> GetById(int id)
+  public async Task<ActionResult<PlayerProfile>> GetById(int id)
   {
-    var player = await players.GetByIdAsync(id);
-    if (player is null)
+    var profile = await players.GetProfileAsync(id);
+    if (profile is null)
     {
       return NotFound();
     }
 
-    return player.ToResponse();
+    return profile;
   }
 
   [HttpPost]

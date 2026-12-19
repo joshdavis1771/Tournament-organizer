@@ -12,6 +12,8 @@ public class BracketNightDbContext(DbContextOptions<BracketNightDbContext> optio
   public DbSet<Player> Players => Set<Player>();
   public DbSet<Tournament> Tournaments => Set<Tournament>();
   public DbSet<Entry> Entries => Set<Entry>();
+  public DbSet<Match> Matches => Set<Match>();
+  public DbSet<Rating> Ratings => Set<Rating>();
 
   protected override void OnModelCreating(ModelBuilder modelBuilder)
   {

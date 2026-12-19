@@ -1,13 +1,14 @@
 using BracketNight.Api.Dtos;
 using BracketNight.Core.Entities;
 using BracketNight.Core.Interfaces;
+using BracketNight.Core.ReadModels;
 using Microsoft.AspNetCore.Mvc;
 
 namespace BracketNight.Api.Controllers;
 
 [ApiController]
 [Route("api/games")]
-public class GamesController(IGameRepository games, IUnitOfWork unitOfWork) : ControllerBase
+public class GamesController(IGameRepository games, IRatingRepository ratings, IUnitOfWork unitOfWork) : ControllerBase
 {
   [HttpGet]
   public async Task<ActionResult<IEnumerable<GameResponse>>> GetAll()
@@ -26,6 +27,18 @@ public class GamesController(IGameRepository games, IUnitOfWork unitOfWork) : Co
     }
 
     return game.ToResponse();
+  }
+
+  // The top-rated players for a game. Only players who have played a match are listed.
+  [HttpGet("{id:int}/leaderboard")]
+  public async Task<ActionResult<IEnumerable<LeaderboardRow>>> Leaderboard(int id, [FromQuery] int top = 20)
+  {
+    if (!await games.ExistsAsync(id))
+    {
+      return NotFound();
+    }
+
+    return Ok(await ratings.GetLeaderboardAsync(id, Math.Clamp(top, 1, 100)));
   }
 
   [HttpPost]

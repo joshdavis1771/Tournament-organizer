@@ -7,7 +7,7 @@ public interface ITournamentRepository
   // Newest first, with the game loaded. Read-only.
   Task<IReadOnlyList<Tournament>> GetAllAsync();
 
-  // With the game, entries and their players loaded. Tracked.
+  // With the game, entries (and their players) and matches loaded. Tracked.
   Task<Tournament?> GetByIdAsync(int id);
   Task<Tournament?> GetByJoinCodeAsync(string joinCode);
   Task<bool> JoinCodeExistsAsync(string joinCode);
