@@ -319,7 +319,7 @@ terraform destroy -var-file=envs/dev.tfvars
 I'm building this in stages, with each stage ending in something that runs.
 
 - [x] **Stage 1: API skeleton.** Solution and projects, `Game`, `Player` and `Tournament` entities, CRUD controllers, OpenAPI document. In-memory data to start
-- [ ] **Stage 2: SQL Server and EF Core.** Docker Compose for SQL Server, `DbContext`, first migration, seed data, then entries and the join code
+- [x] **Stage 2: SQL Server and EF Core.** Docker Compose for SQL Server, `DbContext`, first migration, seed data, then entries and the join code
 - [ ] **Stage 3: Bracket builder.** Seeding, byes and pairing in plain C#, with unit tests for every player count from 2 to 32
 - [ ] **Stage 4: Results and ratings.** Report a score, advance the winner, finish the tournament, update Elo ratings. Unit tests for each, including correcting a result
 - [ ] **Stage 5: Validation, errors and integration tests.** FluentValidation, `ProblemDetails` errors, `WebApplicationFactory` tests against a test database

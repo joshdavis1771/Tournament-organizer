@@ -52,6 +52,7 @@ Content-Type: application/json
 ### ---------- Tournaments ----------
 
 ### Create a tournament
+# @name createTournament
 POST {{host}}/api/tournaments
 Content-Type: application/json
 
@@ -63,7 +64,31 @@ Content-Type: application/json
 }
 
 ### Get it (should show Status "Open" and a 6-character JoinCode)
-GET {{host}}/api/tournaments/1
+GET {{host}}/api/tournaments/{{createTournament.response.body.$.id}}
+
+### Join it as player 1 (the join code comes from the create response)
+POST {{host}}/api/tournaments/join
+Content-Type: application/json
+
+{ "joinCode": "{{createTournament.response.body.$.joinCode}}", "playerId": 1 }
+
+### Join it as player 2
+POST {{host}}/api/tournaments/join
+Content-Type: application/json
+
+{ "joinCode": "{{createTournament.response.body.$.joinCode}}", "playerId": 2 }
+
+### Should fail: player 1 again (409)
+POST {{host}}/api/tournaments/join
+Content-Type: application/json
+
+{ "joinCode": "{{createTournament.response.body.$.joinCode}}", "playerId": 1 }
+
+### Should fail: unknown join code (404)
+POST {{host}}/api/tournaments/join
+Content-Type: application/json
+
+{ "joinCode": "NOPE00", "playerId": 1 }
 
 ### List tournaments
 GET {{host}}/api/tournaments

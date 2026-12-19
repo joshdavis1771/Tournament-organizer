@@ -1,6 +1,8 @@
 using System.Text.Json.Serialization;
-using BracketNight.Core.Interfaces;
-using BracketNight.Infrastructure.InMemory;
+using BracketNight.Api.Errors;
+using BracketNight.Core.Services;
+using BracketNight.Infrastructure;
+using BracketNight.Infrastructure.Data;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -12,13 +14,24 @@ builder.Services
 
 builder.Services.AddOpenApi();
 
-// Singletons so the in-memory data survives between requests.
-// Stage 2 swaps these for EF Core repositories, registered with AddScoped.
-builder.Services.AddSingleton<IGameRepository, InMemoryGameRepository>();
-builder.Services.AddSingleton<IPlayerRepository, InMemoryPlayerRepository>();
-builder.Services.AddSingleton<ITournamentRepository, InMemoryTournamentRepository>();
+// Errors come back as ProblemDetails JSON. Rule violations from Core
+// (DomainException) are mapped to 400/403/404/409 by DomainExceptionHandler.
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<DomainExceptionHandler>();
+
+// EF Core, the DbContext and the repositories
+builder.Services.AddInfrastructure(builder.Configuration);
+
+// Core services
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<TournamentService>();
 
 var app = builder.Build();
+
+await app.Services.InitialiseDatabaseAsync(app.Environment);
+
+app.UseExceptionHandler();
+app.UseStatusCodePages();
 
 if (app.Environment.IsDevelopment())
 {

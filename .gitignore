@@ -504,3 +504,8 @@ override.tf.json
 # EF Core migration bundle
 efbundle
 efbundle.exe
+
+# Local SQLite databases (the "sqlite" launch profile and tests)
+*.db
+*.db-shm
+*.db-wal

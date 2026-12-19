@@ -7,7 +7,7 @@ namespace BracketNight.Api.Controllers;
 
 [ApiController]
 [Route("api/games")]
-public class GamesController(IGameRepository games) : ControllerBase
+public class GamesController(IGameRepository games, IUnitOfWork unitOfWork) : ControllerBase
 {
   [HttpGet]
   public async Task<ActionResult<IEnumerable<GameResponse>>> GetAll()
@@ -31,7 +31,15 @@ public class GamesController(IGameRepository games) : ControllerBase
   [HttpPost]
   public async Task<ActionResult<GameResponse>> Create(GameRequest request)
   {
-    var game = await games.AddAsync(new Game { Name = request.Name });
+    var name = request.Name.Trim();
+    if (await games.NameExistsAsync(name))
+    {
+      return Problem(detail: $"{name} is already on the list.", statusCode: StatusCodes.Status409Conflict);
+    }
+
+    var game = new Game { Name = name };
+    games.Add(game);
+    await unitOfWork.SaveChangesAsync();
 
     // 201 Created, with a Location header pointing at GET /api/games/{id}
     return CreatedAtAction(nameof(GetById), new { id = game.Id }, game.ToResponse());
@@ -46,14 +54,34 @@ public class GamesController(IGameRepository games) : ControllerBase
       return NotFound();
     }
 
-    game.Name = request.Name;
-    await games.UpdateAsync(game);
+    var name = request.Name.Trim();
+    if (await games.NameExistsAsync(name, exceptId: id))
+    {
+      return Problem(detail: $"{name} is already on the list.", statusCode: StatusCodes.Status409Conflict);
+    }
+
+    // The game is tracked, so changing it and saving is enough
+    game.Name = name;
+    await unitOfWork.SaveChangesAsync();
     return NoContent();
   }
 
   [HttpDelete("{id:int}")]
   public async Task<IActionResult> Delete(int id)
   {
-    return await games.DeleteAsync(id) ? NoContent() : NotFound();
+    var game = await games.GetByIdAsync(id);
+    if (game is null)
+    {
+      return NotFound();
+    }
+
+    if (await games.HasTournamentsAsync(id))
+    {
+      return Problem(detail: "Tournaments use this game, so it can't be deleted.", statusCode: StatusCodes.Status409Conflict);
+    }
+
+    games.Remove(game);
+    await unitOfWork.SaveChangesAsync();
+    return NoContent();
   }
 }

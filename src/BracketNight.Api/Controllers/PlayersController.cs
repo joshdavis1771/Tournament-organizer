@@ -7,9 +7,11 @@ namespace BracketNight.Api.Controllers;
 
 [ApiController]
 [Route("api/players")]
-public class PlayersController(IPlayerRepository players) : ControllerBase
+public class PlayersController(IPlayerRepository players, IUnitOfWork unitOfWork) : ControllerBase
 {
+  // TODO Stage 6: players are created when someone registers, linked to their account
   private const string DevUserId = "dev-user";
+
   [HttpGet]
   public async Task<ActionResult<IEnumerable<PlayerResponse>>> GetAll()
   {
@@ -25,35 +27,43 @@ public class PlayersController(IPlayerRepository players) : ControllerBase
     {
       return NotFound();
     }
+
     return player.ToResponse();
   }
+
   [HttpPost]
   public async Task<ActionResult<PlayerResponse>> Create(PlayerRequest request)
   {
-    var player = await players.AddAsync(new Player
+    var gamerTag = request.GamerTag.Trim();
+    if (await players.GamerTagExistsAsync(gamerTag))
     {
-      UserId = DevUserId,
-            GamerTag = request.GamerTag
-        });
+      return Problem(detail: $"The gamer tag {gamerTag} is taken.", statusCode: StatusCodes.Status409Conflict);
+    }
+
+    var player = new Player { UserId = DevUserId, GamerTag = gamerTag };
+    players.Add(player);
+    await unitOfWork.SaveChangesAsync();
+
     return CreatedAtAction(nameof(GetById), new { id = player.Id }, player.ToResponse());
   }
+
   [HttpPut("{id:int}")]
-    public async Task<IActionResult> Update(int id, PlayerRequest request)
+  public async Task<IActionResult> Update(int id, PlayerRequest request)
+  {
+    var player = await players.GetByIdAsync(id);
+    if (player is null)
     {
-        var player = await players.GetByIdAsync(id);
-        if (player is null)
-        {
-            return NotFound();
-        }
-
-        player.GamerTag = request.GamerTag;
-        await players.UpdateAsync(player);
-        return NoContent();
+      return NotFound();
     }
 
-    [HttpDelete("{id:int}")]
-    public async Task<IActionResult> Delete(int id)
+    var gamerTag = request.GamerTag.Trim();
+    if (await players.GamerTagExistsAsync(gamerTag, exceptId: id))
     {
-        return await players.DeleteAsync(id) ? NoContent() : NotFound();
+      return Problem(detail: $"The gamer tag {gamerTag} is taken.", statusCode: StatusCodes.Status409Conflict);
     }
+
+    player.GamerTag = gamerTag;
+    await unitOfWork.SaveChangesAsync();
+    return NoContent();
+  }
 }
