@@ -1,4 +1,4 @@
-namespace BracketNight.Core.Entites
+namespace BracketNight.Core.Entities;
 public class Player : IEntity
 {
   public int Id{ get; set; }

@@ -1,7 +1,6 @@
-using System.Reflection.Metadata;
-using BracketNight.Core.Entites
+using BracketNight.Core.Entities;
 
-namespace BracketNight.Core.interface
+namespace BracketNight.Core.Interfaces;
 public interface IGameRepository
 {
   Task<IReadOnlyList<Game>>GetAllAsync();

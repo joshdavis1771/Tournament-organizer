@@ -1,5 +1,4 @@
-using System.Runtime.CompilerServices;
-using BracketNight.Core.Entites;
+using BracketNight.Core.Entities;
 namespace BracketNight.Infrastructure.InMemory;
 // Shared storage for in-memory repo
 public abstract class InMemoryRepository<T> where T : class, IEntity
@@ -12,6 +11,13 @@ public abstract class InMemoryRepository<T> where T : class, IEntity
     lock(_lock)
     {
       return Task.FromResult<IReadOnlyList<T>>(_item.ToList());
+    }
+  }
+  public Task<T?> GetByIdAsync(int id)
+  {
+    lock (_lock)
+    {
+      return Task.FromResult<T?>(_item.FirstOrDefault(item => item.Id == id));
     }
   }
   public Task<T> AddAsync(T item) => Task.FromResult(Add(item));

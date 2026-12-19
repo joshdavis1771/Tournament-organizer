@@ -1,6 +1,6 @@
-namespace BracketNight.Core.Entites;
+namespace BracketNight.Core.Entities;
 public class Game : IEntity
 {
-  public int{ get; set; }
+  public int Id { get; set; }
   public string Name{ get; set; } = string.Empty;
 }
