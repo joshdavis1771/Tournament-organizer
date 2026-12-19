@@ -1,0 +1,148 @@
+@host = https://localhost:5001
+
+### ---------- Sign in ----------
+
+### Log in as Sam (the demo organiser)
+# @name login
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "sam@example.com", "password": "BracketNight1" }
+
+### Log in as Alex (a demo player)
+# @name alexLogin
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "alex@example.com", "password": "BracketNight1" }
+
+### Register a new account
+POST {{host}}/api/auth/register
+Content-Type: application/json
+
+{ "email": "new@example.com", "password": "Password123", "gamerTag": "NewPlayer" }
+
+### Who am I?
+GET {{host}}/api/players/me
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### ---------- Games ----------
+
+### List games (3 are added at startup)
+GET {{host}}/api/games
+
+### Get one game
+GET {{host}}/api/games/1
+
+### Create a game
+POST {{host}}/api/games
+Content-Type: application/json
+
+{ "name": "Tekken 8" }
+
+### Rename it
+PUT {{host}}/api/games/4
+Content-Type: application/json
+
+{ "name": "Tekken 8 (ranked)" }
+
+### Should fail: not found (404)
+GET {{host}}/api/games/999
+
+### Delete it (204)
+DELETE {{host}}/api/games/4
+
+### ---------- Players ----------
+
+### Create a player
+POST {{host}}/api/players
+Content-Type: application/json
+
+{ "gamerTag": "SamTheSlayer" }
+
+### List players
+GET {{host}}/api/players
+
+### Change gamer tag
+PUT {{host}}/api/players/1
+Content-Type: application/json
+
+{ "gamerTag": "SamTheSlayer99" }
+
+### Should fail: missing gamer tag (400)
+POST {{host}}/api/players
+Content-Type: application/json
+
+{ }
+
+### ---------- Tournaments ----------
+
+### Create a tournament
+# @name createTournament
+POST {{host}}/api/tournaments
+Content-Type: application/json
+
+{
+  "name": "Friday Night Fights",
+  "gameId": 1,
+  "startsAt": "2026-12-25T19:00:00Z",
+  "maxPlayers": 8
+}
+
+### Get it (should show Status "Open" and a 6-character JoinCode)
+GET {{host}}/api/tournaments/{{createTournament.response.body.$.id}}
+
+### Join it as player 1 (the join code comes from the create response)
+POST {{host}}/api/tournaments/join
+Content-Type: application/json
+
+{ "joinCode": "{{createTournament.response.body.$.joinCode}}", "playerId": 1 }
+
+### Join it as player 2
+POST {{host}}/api/tournaments/join
+Content-Type: application/json
+
+{ "joinCode": "{{createTournament.response.body.$.joinCode}}", "playerId": 2 }
+
+### Should fail: player 1 again (409)
+POST {{host}}/api/tournaments/join
+Content-Type: application/json
+
+{ "joinCode": "{{createTournament.response.body.$.joinCode}}", "playerId": 1 }
+
+### Should fail: unknown join code (404)
+POST {{host}}/api/tournaments/join
+Content-Type: application/json
+
+{ "joinCode": "NOPE00", "playerId": 1 }
+
+### List tournaments
+GET {{host}}/api/tournaments
+
+### Update it
+PUT {{host}}/api/tournaments/1
+Content-Type: application/json
+
+{
+  "name": "Friday Night Fights #1",
+  "startsAt": "2026-12-25T19:30:00Z",
+  "maxPlayers": 16
+}
+
+### Should fail: unknown game (400)
+POST {{host}}/api/tournaments
+Content-Type: application/json
+
+{ "name": "Bad", "gameId": 999, "startsAt": "2026-12-25T19:00:00Z", "maxPlayers": 8 }
+
+### Should fail: too few players (400)
+POST {{host}}/api/tournaments
+Content-Type: application/json
+
+{ "name": "Bad", "gameId": 1, "startsAt": "2026-12-25T19:00:00Z", "maxPlayers": 1 }
+
+### Should fail: not found (404)
+GET {{host}}/api/tournaments/999
+
+### Delete it (204)
+DELETE {{host}}/api/tournaments/1

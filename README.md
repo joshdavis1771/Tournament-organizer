@@ -2,11 +2,23 @@
 
 A web app for running small gaming tournaments with friends, a club or a stream community. You create a tournament, players sign up, and the app builds the bracket, tracks results as matches finish, and keeps a ranking of every player across all the tournaments they've played.
 
-> **Status:** in progress. I'm building this in stages (see the [roadmap](#roadmap)). Nothing below is deployed yet.
+> **Status:** the app works end to end locally. The Terraform and pipeline for Azure are written and validated but not deployed yet (see the [roadmap](#roadmap)).
 >
 > **Live demo:** _coming soon_
 
 Built with **C# / ASP.NET Core**, **SQL Server**, **React + TypeScript**, and deployed to **Azure** with **Terraform** and an **Azure DevOps** pipeline.
+
+---
+
+## Screenshots
+
+| A finished tournament | Reporting a score |
+| --- | --- |
+| ![A finished 12-player bracket with byes for the top seeds, rating changes on every match and a banner saying Alex won](docs/screenshots/finished-bracket.png) | ![The organiser's view of a bracket in progress, with the score form open above it](docs/screenshots/report-score.png) |
+
+| Leaderboard | Player profile | On a phone |
+| --- | --- | --- |
+| ![The Street Fighter 6 leaderboard, ranked by rating](docs/screenshots/leaderboard.png) | ![Alex's profile with tournaments won, ratings per game and recent matches](docs/screenshots/player-profile.png) | ![The bracket on a narrow screen, scrolling sideways](docs/screenshots/mobile-bracket.png) |
 
 ---
 
@@ -56,7 +68,7 @@ I'm a full stack developer coming from React, TypeScript, Node and SQL, and I'm 
 | Auth | **ASP.NET Core Identity** with bearer tokens | Built into the framework, stores users in the same database, and works with a separate front end |
 | Validation | **FluentValidation** | Keeps rules like "a tournament needs at least 2 players" out of the controllers and easy to test |
 | Front end | **React + TypeScript**, Vite, TanStack Query | I already know React well, so the learning time goes into .NET and Azure. TanStack Query handles fetching, caching and loading states |
-| Styling | **Plain CSS** (CSS modules) | No framework to learn, and drawing a bracket is a good CSS grid exercise |
+| Styling | **Plain CSS**, one stylesheet with CSS variables | No framework to learn, and laying out a bracket with flexbox is a good CSS exercise |
 | Tests | **xUnit**, `WebApplicationFactory` for API integration tests, Vitest for the front end | Unit tests for seeding, byes, advancing and ratings; integration tests for each endpoint |
 | Infrastructure | **Terraform** (`azurerm` provider) | Every Azure resource is defined in code, so the whole environment can be created or torn down with one command |
 | CI/CD | **Azure DevOps Pipelines** (YAML) | Builds and tests every push, then runs Terraform and deploys the API and front end |
@@ -99,12 +111,15 @@ bracket-night/
 │   └── BracketNight.Api.Tests/       # integration tests with WebApplicationFactory
 ├── web/                              # React + TypeScript front end (Vite)
 ├── infra/                            # Terraform
-│   ├── main.tf
+│   ├── providers.tf                  # provider versions and the state backend
+│   ├── main.tf                       # every Azure resource
 │   ├── variables.tf
 │   ├── outputs.tf
-│   └── envs/dev.tfvars
+│   ├── envs/dev.tfvars
+│   └── bootstrap.sh                  # one-off: storage for Terraform state
 ├── docker-compose.yml                # local SQL Server
 ├── azure-pipelines.yml               # Azure DevOps pipeline
+├── .azure/terraform-steps.yml        # Terraform steps shared by the pipeline's stages
 └── BracketNight.slnx
 ```
 
@@ -202,6 +217,7 @@ All endpoints sit under `/api` and need a signed-in user, except sign-up, sign-i
 | `POST` | `/api/matches/{id}/result` | Report a match score |
 | `PUT` | `/api/matches/{id}/result` | Correct a result (organiser only) |
 | `GET` | `/api/games/{id}/leaderboard` | Top-rated players for a game |
+| `GET` | `/health` | Whether the API is up and can reach the database. Used by App Service and the pipeline's smoke test |
 
 Errors come back as standard `ProblemDetails` JSON with a clear message, for example a `400` for a drawn score, a `403` when a player tries to change a result, or a `409` when someone joins a tournament that's already full.
 
@@ -235,7 +251,7 @@ dotnet ef database update --project ../BracketNight.Infrastructure
 dotnet watch
 ```
 
-The API runs at `https://localhost:5001`. In development it seeds a few games, 12 demo players with different ratings and one finished tournament, so the bracket and leaderboard have something to show.
+The API runs at `https://localhost:5001`. In development it seeds a few games, 12 demo players with different ratings and three tournaments (one finished, one in progress, one open for sign-ups), so the bracket and leaderboard have something to show.
 
 ### 3. Run the front end
 
@@ -245,7 +261,9 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173`. Vite proxies `/api` calls to the local API.
+Open `http://localhost:5173`. Vite proxies `/api` calls to the local API, so the API needs to be running too.
+
+To try it with the demo data, sign in as `sam@example.com` with the password `BracketNight1`. Sam organises the demo tournaments. The other demo players sign in the same way, for example `alex@example.com`.
 
 ### 4. Run the tests
 
@@ -253,6 +271,16 @@ Open `http://localhost:5173`. Vite proxies `/api` calls to the local API.
 dotnet test            # from the repo root
 cd web && npm test     # front end tests
 ```
+
+---
+
+## Accessibility
+
+I checked every page with [axe](https://github.com/dequelabs/axe-core) in a real browser (WCAG 2.2 AA rules), signed out and signed in as an organiser, including the error and score form states. There are no violations. I also checked the things axe can't see:
+
+- **Keyboard:** the first Tab press reaches a "Skip to content" link, every control has a visible focus ring, and opening the score form moves focus into it. Saving moves focus to the result message so screen readers read it out, and closing the form puts focus back on the match's button
+- **Screen readers:** each round of the bracket is a labelled region, winners are announced with "(winner)", and each match's button says which match it's for ("Report score: Casey v Jordan"), not just "Report score"
+- **Small screens:** at 320 pixels wide nothing scrolls sideways except the bracket and tables, which scroll inside their own box
 
 ---
 
@@ -266,42 +294,69 @@ The cloud environment is defined in `infra/` and deployed by `azure-pipelines.ym
 | --- | --- |
 | Resource group | Holds everything for one environment, so it can be removed in one go |
 | App Service plan (Linux, B1) and Web App | Runs the API |
-| Azure SQL server and database (serverless, free offer) | The production database |
+| Azure SQL server and database (serverless) | The production database. It pauses after an hour with no queries, so an idle demo costs very little |
 | Static Web App (free tier) | Hosts the React build |
-| Key Vault | Stores the database connection string; the Web App reads it with its managed identity |
+| Key Vault | Stores the database connection string; the Web App reads it with its managed identity, and the pipeline reads it to run migrations |
 | Log Analytics workspace and Application Insights | Logs, request traces and errors |
+| Alerts and an action group (`alerts.tf`) | Email me when the API returns errors, throws exceptions, gets slow or fails its health check. Set `alert_email` in `envs/dev.tfvars` |
 
 Terraform state is kept in an Azure Storage account so the pipeline and my laptop share the same state.
 
 ### One-off setup
 
-1. Create a storage account and container for Terraform state (one `az` CLI script, in `infra/bootstrap.sh`)
-2. In Azure DevOps, create a project, import this repo (or connect it to GitHub), and add an **Azure Resource Manager service connection** using workload identity federation, so no client secret is stored
-3. Add a pipeline variable group for the environment name and region (`australiaeast`, the closest Azure region to NZ)
+You need the [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) and [Terraform](https://developer.hashicorp.com/terraform/install) 1.9 or later.
+
+1. **Terraform state.** Sign in with `az login`, then run `./infra/bootstrap.sh`. It creates a storage account for the state file and prints its name
+2. **Service connection.** In Azure DevOps, create a project and import this repo (or connect it to GitHub). Add an **Azure Resource Manager service connection** named `bracketnight-azure`, using workload identity federation so no client secret is stored. In the Azure portal, give its identity **Contributor** and **Role Based Access Control Administrator** on the subscription. Terraform needs the second role to let the Web App read Key Vault
+3. **Variable group.** Under Pipelines > Library, add a variable group named `bracketnight-dev` with `tfStateResourceGroup` and `tfStateStorageAccount` from step 1
+4. **Approval.** Under Pipelines > Environments, create an environment named `bracketnight-dev` and add an **Approvals** check, so nothing is applied until someone has read the plan
+5. **Pipeline.** Create a pipeline from `azure-pipelines.yml`
+
+To run Terraform from your own machine instead (for the first deploy, say):
+
+```sh
+cd infra
+terraform init \
+  -backend-config="resource_group_name=<tfStateResourceGroup>" \
+  -backend-config="storage_account_name=<tfStateStorageAccount>" \
+  -backend-config="container_name=tfstate" \
+  -backend-config="key=dev.tfstate"
+terraform plan -var-file=envs/dev.tfvars -out=tfplan
+terraform apply tfplan
+```
 
 ### The pipeline
 
 ```
-push to main
+every push and pull request
    │
-   ├─ Build and test
-   │     dotnet restore, build, test (with code coverage)
-   │     npm ci, npm test, npm run build
-   │     publish the API and web build as pipeline artifacts
+   └─ Build and test
+         dotnet restore, build, test (with code coverage)
+         npm ci, lint, test, build
+         publish the API and an EF Core migration bundle as a pipeline artifact
+
+push to main only
    │
-   ├─ Infrastructure
-   │     terraform init, validate, plan
-   │     manual approval before apply (Azure DevOps environment check)
-   │     terraform apply
+   ├─ Plan
+   │     terraform init, validate, plan (saved as an artifact)
    │
-   └─ Deploy
-         run EF Core migrations against Azure SQL (migration bundle)
+   └─ Apply and deploy (waits for approval on the bracketnight-dev environment)
+         terraform apply the saved plan
+         run the migration bundle against Azure SQL
          deploy the API to App Service
-         deploy the web build to Static Web Apps
+         build the front end with the API's address, deploy it to Static Web Apps
          smoke test: GET /health returns 200
 ```
 
-Pull requests run only the build and test stage.
+The shared Terraform steps (install, sign in, `terraform init`) are in `.azure/terraform-steps.yml`. Terraform signs in with a short-lived token from the service connection, so there's no secret in the pipeline.
+
+**Configuration in Azure.** Terraform sets these as App Service settings, so nothing environment-specific is in the code:
+
+| Setting | Value |
+| --- | --- |
+| `ConnectionStrings__Default` | A Key Vault reference to the connection string |
+| `APPLICATIONINSIGHTS_CONNECTION_STRING` | Turns on Application Insights (it's off locally) |
+| `Cors__AllowedOrigins__0` | The Static Web App's address, so the browser lets the React app call the API |
 
 ### Cost and clean-up
 
@@ -318,15 +373,15 @@ terraform destroy -var-file=envs/dev.tfvars
 
 I'm building this in stages, with each stage ending in something that runs.
 
-- [ ] **Stage 1: API skeleton.** Solution and projects, `Game`, `Player` and `Tournament` entities, CRUD controllers, OpenAPI document. In-memory data to start
-- [ ] **Stage 2: SQL Server and EF Core.** Docker Compose for SQL Server, `DbContext`, first migration, seed data, then entries and the join code
-- [ ] **Stage 3: Bracket builder.** Seeding, byes and pairing in plain C#, with unit tests for every player count from 2 to 32
-- [ ] **Stage 4: Results and ratings.** Report a score, advance the winner, finish the tournament, update Elo ratings. Unit tests for each, including correcting a result
-- [ ] **Stage 5: Validation, errors and integration tests.** FluentValidation, `ProblemDetails` errors, `WebApplicationFactory` tests against a test database
-- [ ] **Stage 6: Accounts and roles.** ASP.NET Core Identity, bearer tokens, organiser-only actions, a test proving a player can't change someone else's result
-- [ ] **Stage 7: React front end.** Sign in, create and join a tournament, the bracket view, report a result, player profiles, leaderboard
+- [x] **Stage 1: API skeleton.** Solution and projects, `Game`, `Player` and `Tournament` entities, CRUD controllers, OpenAPI document. In-memory data to start
+- [x] **Stage 2: SQL Server and EF Core.** Docker Compose for SQL Server, `DbContext`, first migration, seed data, then entries and the join code
+- [x] **Stage 3: Bracket builder.** Seeding, byes and pairing in plain C#, with unit tests for every player count from 2 to 32
+- [x] **Stage 4: Results and ratings.** Report a score, advance the winner, finish the tournament, update Elo ratings. Unit tests for each, including correcting a result
+- [x] **Stage 5: Validation, errors and integration tests.** FluentValidation, `ProblemDetails` errors, `WebApplicationFactory` tests against a test database
+- [x] **Stage 6: Accounts and roles.** ASP.NET Core Identity, bearer tokens, organiser-only actions, a test proving a player can't change someone else's result
+- [x] **Stage 7: React front end.** Sign in, create and join a tournament, the bracket view, report a result, player profiles, leaderboard
 - [ ] **Stage 8: Azure with Terraform and Azure DevOps.** Write the Terraform, deploy once from my machine, then move build, Terraform and deploy into `azure-pipelines.yml` with an approval gate. Add the live link to the top of this README
-- [ ] **Stage 9: Polish.** Screenshots in this README, Application Insights alerts for errors, accessibility check on the front end
+- [x] **Stage 9: Polish.** Screenshots in this README, Application Insights alerts for errors, accessibility check on the front end
 
 ### Stretch goals
 
