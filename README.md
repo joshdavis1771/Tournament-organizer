@@ -99,12 +99,15 @@ bracket-night/
 │   └── BracketNight.Api.Tests/       # integration tests with WebApplicationFactory
 ├── web/                              # React + TypeScript front end (Vite)
 ├── infra/                            # Terraform
-│   ├── main.tf
+│   ├── providers.tf                  # provider versions and the state backend
+│   ├── main.tf                       # every Azure resource
 │   ├── variables.tf
 │   ├── outputs.tf
-│   └── envs/dev.tfvars
+│   ├── envs/dev.tfvars
+│   └── bootstrap.sh                  # one-off: storage for Terraform state
 ├── docker-compose.yml                # local SQL Server
 ├── azure-pipelines.yml               # Azure DevOps pipeline
+├── .azure/terraform-steps.yml        # Terraform steps shared by the pipeline's stages
 └── BracketNight.slnx
 ```
 
@@ -202,6 +205,7 @@ All endpoints sit under `/api` and need a signed-in user, except sign-up, sign-i
 | `POST` | `/api/matches/{id}/result` | Report a match score |
 | `PUT` | `/api/matches/{id}/result` | Correct a result (organiser only) |
 | `GET` | `/api/games/{id}/leaderboard` | Top-rated players for a game |
+| `GET` | `/health` | Whether the API is up and can reach the database. Used by App Service and the pipeline's smoke test |
 
 Errors come back as standard `ProblemDetails` JSON with a clear message, for example a `400` for a drawn score, a `403` when a player tries to change a result, or a `409` when someone joins a tournament that's already full.
 
@@ -268,42 +272,68 @@ The cloud environment is defined in `infra/` and deployed by `azure-pipelines.ym
 | --- | --- |
 | Resource group | Holds everything for one environment, so it can be removed in one go |
 | App Service plan (Linux, B1) and Web App | Runs the API |
-| Azure SQL server and database (serverless, free offer) | The production database |
+| Azure SQL server and database (serverless) | The production database. It pauses after an hour with no queries, so an idle demo costs very little |
 | Static Web App (free tier) | Hosts the React build |
-| Key Vault | Stores the database connection string; the Web App reads it with its managed identity |
+| Key Vault | Stores the database connection string; the Web App reads it with its managed identity, and the pipeline reads it to run migrations |
 | Log Analytics workspace and Application Insights | Logs, request traces and errors |
 
 Terraform state is kept in an Azure Storage account so the pipeline and my laptop share the same state.
 
 ### One-off setup
 
-1. Create a storage account and container for Terraform state (one `az` CLI script, in `infra/bootstrap.sh`)
-2. In Azure DevOps, create a project, import this repo (or connect it to GitHub), and add an **Azure Resource Manager service connection** using workload identity federation, so no client secret is stored
-3. Add a pipeline variable group for the environment name and region (`australiaeast`, the closest Azure region to NZ)
+You need the [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) and [Terraform](https://developer.hashicorp.com/terraform/install) 1.9 or later.
+
+1. **Terraform state.** Sign in with `az login`, then run `./infra/bootstrap.sh`. It creates a storage account for the state file and prints its name
+2. **Service connection.** In Azure DevOps, create a project and import this repo (or connect it to GitHub). Add an **Azure Resource Manager service connection** named `bracketnight-azure`, using workload identity federation so no client secret is stored. In the Azure portal, give its identity **Contributor** and **Role Based Access Control Administrator** on the subscription. Terraform needs the second role to let the Web App read Key Vault
+3. **Variable group.** Under Pipelines > Library, add a variable group named `bracketnight-dev` with `tfStateResourceGroup` and `tfStateStorageAccount` from step 1
+4. **Approval.** Under Pipelines > Environments, create an environment named `bracketnight-dev` and add an **Approvals** check, so nothing is applied until someone has read the plan
+5. **Pipeline.** Create a pipeline from `azure-pipelines.yml`
+
+To run Terraform from your own machine instead (for the first deploy, say):
+
+```sh
+cd infra
+terraform init \
+  -backend-config="resource_group_name=<tfStateResourceGroup>" \
+  -backend-config="storage_account_name=<tfStateStorageAccount>" \
+  -backend-config="container_name=tfstate" \
+  -backend-config="key=dev.tfstate"
+terraform plan -var-file=envs/dev.tfvars -out=tfplan
+terraform apply tfplan
+```
 
 ### The pipeline
 
 ```
-push to main
+every push and pull request
    │
-   ├─ Build and test
-   │     dotnet restore, build, test (with code coverage)
-   │     npm ci, npm test, npm run build
-   │     publish the API and web build as pipeline artifacts
+   └─ Build and test
+         dotnet restore, build, test (with code coverage)
+         npm ci, lint, test, build
+         publish the API and an EF Core migration bundle as a pipeline artifact
+
+push to main only
    │
-   ├─ Infrastructure
-   │     terraform init, validate, plan
-   │     manual approval before apply (Azure DevOps environment check)
-   │     terraform apply
+   ├─ Plan
+   │     terraform init, validate, plan (saved as an artifact)
    │
-   └─ Deploy
-         run EF Core migrations against Azure SQL (migration bundle)
+   └─ Apply and deploy (waits for approval on the bracketnight-dev environment)
+         terraform apply the saved plan
+         run the migration bundle against Azure SQL
          deploy the API to App Service
-         deploy the web build to Static Web Apps
+         build the front end with the API's address, deploy it to Static Web Apps
          smoke test: GET /health returns 200
 ```
 
-Pull requests run only the build and test stage.
+The shared Terraform steps (install, sign in, `terraform init`) are in `.azure/terraform-steps.yml`. Terraform signs in with a short-lived token from the service connection, so there's no secret in the pipeline.
+
+**Configuration in Azure.** Terraform sets these as App Service settings, so nothing environment-specific is in the code:
+
+| Setting | Value |
+| --- | --- |
+| `ConnectionStrings__Default` | A Key Vault reference to the connection string |
+| `APPLICATIONINSIGHTS_CONNECTION_STRING` | Turns on Application Insights (it's off locally) |
+| `Cors__AllowedOrigins__0` | The Static Web App's address, so the browser lets the React app call the API |
 
 ### Cost and clean-up
 

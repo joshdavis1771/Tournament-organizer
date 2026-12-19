@@ -1,0 +1,261 @@
+# Bracket Night: build and test every change, then on main plan the infrastructure,
+# wait for approval, apply it and deploy. See "Deployment" in the README for the one-off setup.
+
+trigger:
+  branches:
+    include: [main]
+
+# Used for GitHub repos. With Azure Repos, add a build validation branch policy on main instead.
+pr:
+  branches:
+    include: [main]
+
+variables:
+  # Made in the one-off setup: resource group and storage account for Terraform state,
+  # from infra/bootstrap.sh
+  - group: bracketnight-dev
+  # The Azure Resource Manager service connection's name. It has to be written here,
+  # not in the variable group, because Azure DevOps checks it before the run starts.
+  - name: azureServiceConnection
+    value: bracketnight-azure
+  - name: environmentName
+    value: dev
+  - name: terraformVersion
+    value: 1.17.3
+  - name: dotnetVersion
+    value: 10.0.x
+  - name: nodeVersion
+    value: 24.x
+
+pool:
+  vmImage: ubuntu-latest
+
+stages:
+  # ---------------------------------------------------------------------------------
+  - stage: Build
+    displayName: Build and test
+    jobs:
+      - job: Api
+        displayName: API
+        steps:
+          - task: UseDotNet@2
+            displayName: Install .NET
+            inputs:
+              packageType: sdk
+              version: $(dotnetVersion)
+
+          - script: dotnet restore
+            displayName: Restore
+
+          - script: dotnet build --configuration Release --no-restore
+            displayName: Build
+
+          - script: >
+              dotnet test --configuration Release --no-build
+              --collect "XPlat Code Coverage"
+              --logger trx
+              --results-directory $(Agent.TempDirectory)/TestResults
+            displayName: Test
+
+          - task: PublishTestResults@2
+            displayName: Publish test results
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFormat: VSTest
+              testResultsFiles: $(Agent.TempDirectory)/TestResults/**/*.trx
+
+          - task: PublishCodeCoverageResults@2
+            displayName: Publish code coverage
+            condition: succeededOrFailed()
+            inputs:
+              summaryFileLocation: $(Agent.TempDirectory)/TestResults/**/coverage.cobertura.xml
+
+          - script: >
+              dotnet publish src/BracketNight.Api
+              --configuration Release --no-build
+              --output $(Build.ArtifactStagingDirectory)/api
+            displayName: Publish API
+
+          - task: ArchiveFiles@2
+            displayName: Zip API
+            inputs:
+              rootFolderOrFile: $(Build.ArtifactStagingDirectory)/api
+              includeRootFolder: false
+              archiveType: zip
+              archiveFile: $(Build.ArtifactStagingDirectory)/package/api.zip
+
+          # A single executable that applies any migrations the database hasn't had yet.
+          # Built here, run in the Deploy stage against Azure SQL.
+          - script: |
+              set -euo pipefail
+              dotnet tool restore
+              # The bundle is built for Linux, so restore packages for that runtime first
+              dotnet restore src/BracketNight.Api --runtime linux-x64
+              dotnet ef migrations bundle \
+                --project src/BracketNight.Infrastructure \
+                --startup-project src/BracketNight.Api \
+                --configuration Release \
+                --runtime linux-x64 \
+                --self-contained \
+                --output $(Build.ArtifactStagingDirectory)/package/efbundle
+            displayName: Build migration bundle
+
+          - publish: $(Build.ArtifactStagingDirectory)/package
+            artifact: api
+            displayName: Save API artifact
+
+      - job: Web
+        displayName: Front end
+        steps:
+          - task: UseNode@1
+            displayName: Install Node
+            inputs:
+              version: $(nodeVersion)
+
+          - script: npm ci
+            displayName: Install packages
+            workingDirectory: web
+
+          - script: npm run lint
+            displayName: Lint
+            workingDirectory: web
+
+          - script: npm test
+            displayName: Test
+            workingDirectory: web
+
+          # Checks the production build works. The build that's deployed is made in the
+          # Deploy stage, because it needs the API's address from Terraform.
+          - script: npm run build
+            displayName: Build
+            workingDirectory: web
+
+  # ---------------------------------------------------------------------------------
+  - stage: Plan
+    displayName: Plan infrastructure
+    dependsOn: Build
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), ne(variables['Build.Reason'], 'PullRequest'))
+    jobs:
+      - job: Plan
+        displayName: terraform plan
+        steps:
+          - template: .azure/terraform-steps.yml
+            parameters:
+              serviceConnection: ${{ variables.azureServiceConnection }}
+              terraformVersion: ${{ variables.terraformVersion }}
+              environmentName: ${{ variables.environmentName }}
+              command: |
+                terraform validate
+                terraform plan -input=false -var-file=envs/$(environmentName).tfvars -out=tfplan
+
+          # The approver reviews this plan before Deploy runs it. The plan file holds
+          # secret values, which is why it's a pipeline artifact and never committed.
+          - publish: infra/tfplan
+            artifact: tfplan
+            displayName: Save plan
+
+  # ---------------------------------------------------------------------------------
+  - stage: Deploy
+    displayName: Apply and deploy
+    dependsOn: Plan
+    condition: succeeded()
+    jobs:
+      # A deployment job waits for the approval check on the Azure DevOps environment
+      - deployment: Deploy
+        displayName: Apply and deploy
+        environment: bracketnight-${{ variables.environmentName }}
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+
+                - template: .azure/terraform-steps.yml
+                  parameters:
+                    serviceConnection: ${{ variables.azureServiceConnection }}
+                    terraformVersion: ${{ variables.terraformVersion }}
+                    environmentName: ${{ variables.environmentName }}
+                    command: |
+                      terraform apply -input=false $(Pipeline.Workspace)/tfplan/tfplan
+
+                      # Hand the outputs to the next steps
+                      for name in resource_group_name api_app_name api_url static_web_app_name web_url key_vault_name; do
+                        echo "##vso[task.setvariable variable=tf_$name]$(terraform output -raw $name)"
+                      done
+
+                - task: AzureCLI@2
+                  displayName: Run database migrations
+                  inputs:
+                    azureSubscription: ${{ variables.azureServiceConnection }}
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      set -euo pipefail
+                      connection=$(az keyvault secret show \
+                        --vault-name "$(tf_key_vault_name)" \
+                        --name ConnectionStrings--Default \
+                        --query value --output tsv)
+                      chmod +x $(Pipeline.Workspace)/api/efbundle
+                      $(Pipeline.Workspace)/api/efbundle --connection "$connection"
+
+                - task: AzureCLI@2
+                  displayName: Deploy API
+                  inputs:
+                    azureSubscription: ${{ variables.azureServiceConnection }}
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      set -euo pipefail
+                      az webapp deploy \
+                        --resource-group "$(tf_resource_group_name)" \
+                        --name "$(tf_api_app_name)" \
+                        --src-path $(Pipeline.Workspace)/api/api.zip \
+                        --type zip
+
+                - task: UseNode@1
+                  displayName: Install Node
+                  inputs:
+                    version: $(nodeVersion)
+
+                # Vite bakes the API's address into the build
+                - script: |
+                    npm ci
+                    npm run build
+                  displayName: Build front end
+                  workingDirectory: web
+                  env:
+                    VITE_API_BASE_URL: $(tf_api_url)
+
+                - task: AzureCLI@2
+                  displayName: Get Static Web App token
+                  inputs:
+                    azureSubscription: ${{ variables.azureServiceConnection }}
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      set -euo pipefail
+                      token=$(az staticwebapp secrets list \
+                        --name "$(tf_static_web_app_name)" \
+                        --resource-group "$(tf_resource_group_name)" \
+                        --query properties.apiKey --output tsv)
+                      echo "##vso[task.setvariable variable=swaToken;issecret=true]$token"
+
+                - task: AzureStaticWebApp@0
+                  displayName: Deploy front end
+                  inputs:
+                    workingDirectory: $(Build.SourcesDirectory)
+                    app_location: web/dist
+                    skip_app_build: true
+                    skip_api_build: true
+                    azure_static_web_apps_api_token: $(swaToken)
+
+                - script: |
+                    set -euo pipefail
+                    # The database may be paused, so give it a minute to wake up
+                    curl --fail --silent --show-error \
+                      --retry 12 --retry-delay 10 --retry-all-errors \
+                      "$(tf_api_url)/health"
+                    echo
+                    echo "API: $(tf_api_url)"
+                    echo "Web: $(tf_web_url)"
+                  displayName: Smoke test
