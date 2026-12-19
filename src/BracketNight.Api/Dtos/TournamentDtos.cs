@@ -1,13 +1,11 @@
-using BracketNight.Core.Enums;
-
+ using BracketNight.Core.Enums;
 namespace BracketNight.Api.Dtos;
 
 public record CreateTournamentRequest(string Name, int GameId, DateTime StartsAt, int MaxPlayers);
-
 public record UpdateTournamentRequest(string Name, DateTime StartsAt, int MaxPlayers);
 
-// TODO Stage 6: the player comes from the signed-in user instead of the request
-public record JoinTournamentRequest(string JoinCode, int PlayerId);
+// The player joining is the signed-in user
+public record JoinTournamentRequest(string JoinCode);
 
 // Used in lists
 public record TournamentResponse(
@@ -19,7 +17,6 @@ public record TournamentResponse(
   TournamentFormat Format,
   int MaxPlayers,
   int PlayerCount,
-  string JoinCode,
   TournamentStatus Status);
 
 // A single tournament with everyone who has joined and, once it starts, the bracket
@@ -31,8 +28,10 @@ public record TournamentDetailResponse(
   DateTime StartsAt,
   TournamentFormat Format,
   int MaxPlayers,
-  string JoinCode,
+  string? JoinCode,          // only sent to the organiser and players who have joined
   TournamentStatus Status,
+  bool IsOrganiser,          // true when the signed-in user runs this tournament
+  int? MyEntryId,            // the signed-in user's entry, if they've joined
   IReadOnlyList<EntryResponse> Entries,
   IReadOnlyList<RoundResponse> Rounds);
 
@@ -53,6 +52,10 @@ public record MatchResponse(
   bool IsBye,
   MatchStatus Status,
   int? PlayerOneRatingChange,
-  int? PlayerTwoRatingChange);
+  int? PlayerTwoRatingChange,
+  int? ClaimedScoreOne,      // a score one player has reported, waiting for the other to agree
+  int? ClaimedScoreTwo,
+  int? ClaimedByEntryId,
+  bool IsDisputed);          // the players reported different scores; the organiser decides
 
 public record MatchPlayerResponse(int EntryId, int PlayerId, string GamerTag, int? Seed);
