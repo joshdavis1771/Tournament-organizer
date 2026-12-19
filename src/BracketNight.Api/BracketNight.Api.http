@@ -1,5 +1,31 @@
 @host = https://localhost:5001
 
+### ---------- Sign in ----------
+
+### Log in as Sam (the demo organiser)
+# @name login
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "sam@example.com", "password": "BracketNight1" }
+
+### Log in as Alex (a demo player)
+# @name alexLogin
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "alex@example.com", "password": "BracketNight1" }
+
+### Register a new account
+POST {{host}}/api/auth/register
+Content-Type: application/json
+
+{ "email": "new@example.com", "password": "Password123", "gamerTag": "NewPlayer" }
+
+### Who am I?
+GET {{host}}/api/players/me
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
 ### ---------- Games ----------
 
 ### List games (3 are added at startup)
