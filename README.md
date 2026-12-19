@@ -245,7 +245,9 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173`. Vite proxies `/api` calls to the local API.
+Open `http://localhost:5173`. Vite proxies `/api` calls to the local API, so the API needs to be running too.
+
+To try it with the demo data, sign in as `sam@example.com` with the password `BracketNight1`. Sam organises the demo tournaments. The other demo players sign in the same way, for example `alex@example.com`.
 
 ### 4. Run the tests
 
@@ -322,9 +324,9 @@ I'm building this in stages, with each stage ending in something that runs.
 - [x] **Stage 2: SQL Server and EF Core.** Docker Compose for SQL Server, `DbContext`, first migration, seed data, then entries and the join code
 - [x] **Stage 3: Bracket builder.** Seeding, byes and pairing in plain C#, with unit tests for every player count from 2 to 32
 - [x] **Stage 4: Results and ratings.** Report a score, advance the winner, finish the tournament, update Elo ratings. Unit tests for each, including correcting a result
-- [ ] **Stage 5: Validation, errors and integration tests.** FluentValidation, `ProblemDetails` errors, `WebApplicationFactory` tests against a test database
-- [ ] **Stage 6: Accounts and roles.** ASP.NET Core Identity, bearer tokens, organiser-only actions, a test proving a player can't change someone else's result
-- [ ] **Stage 7: React front end.** Sign in, create and join a tournament, the bracket view, report a result, player profiles, leaderboard
+- [x] **Stage 5: Validation, errors and integration tests.** FluentValidation, `ProblemDetails` errors, `WebApplicationFactory` tests against a test database
+- [x] **Stage 6: Accounts and roles.** ASP.NET Core Identity, bearer tokens, organiser-only actions, a test proving a player can't change someone else's result
+- [x] **Stage 7: React front end.** Sign in, create and join a tournament, the bracket view, report a result, player profiles, leaderboard
 - [ ] **Stage 8: Azure with Terraform and Azure DevOps.** Write the Terraform, deploy once from my machine, then move build, Terraform and deploy into `azure-pipelines.yml` with an approval gate. Add the live link to the top of this README
 - [ ] **Stage 9: Polish.** Screenshots in this README, Application Insights alerts for errors, accessibility check on the front end
 
