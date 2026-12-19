@@ -54,8 +54,11 @@ function MatchCard({ match, tournament, selected, onSelect }: MatchCardProps) {
       <Slot match={match} player={match.playerTwo} score={match.scoreTwo} ratingChange={match.playerTwoRatingChange} />
       {claim && <p className="claim">{claim}</p>}
       {action && (
-        <button type="button" className="small" onClick={onSelect}>
+        // data-match-id lets the page put focus back here when the score form closes
+        <button type="button" className="small" onClick={onSelect} data-match-id={match.id}>
           {action === 'report' ? 'Report score' : 'Correct result'}
+          {/* Screen readers hear which match the button is for, not just "Report score" again and again */}
+          <span className="visually-hidden">: {match.playerOne?.gamerTag} v {match.playerTwo?.gamerTag}</span>
         </button>
       )}
     </article>

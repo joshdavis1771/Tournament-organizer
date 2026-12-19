@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router'
 import * as api from '../api/endpoints'
@@ -20,6 +20,7 @@ export function TournamentPage() {
   // The match whose score form is open. The action is remembered from when it was
   // opened, so the form stays up to show its message after the match finishes.
   const [selected, setSelected] = useState<{ matchId: number; action: Exclude<MatchAction, null> } | null>(null)
+  const bracketHeadingRef = useRef<HTMLHeadingElement>(null)
 
   if (tournament.isPending) return <p className="muted">Loading…</p>
   if (tournament.error) return <ErrorMessage error={tournament.error} />
@@ -29,6 +30,16 @@ export function TournamentPage() {
   const selectMatch = (match: Match) => {
     const action = matchAction(t, match)
     if (action) setSelected({ matchId: match.id, action })
+  }
+  // Put keyboard focus back on the match's button, or on the Bracket heading if the
+  // button has gone (a player's button disappears once their match is finished)
+  const closeForm = () => {
+    const matchId = selected?.matchId
+    setSelected(null)
+    setTimeout(() => {
+      const button = document.querySelector<HTMLElement>(`[data-match-id="${matchId}"]`)
+      ;(button ?? bracketHeadingRef.current)?.focus()
+    })
   }
   const champion = t.status === 'Finished' ? findChampion(t) : null
 
@@ -50,14 +61,14 @@ export function TournamentPage() {
       )}
       {t.isOrganiser && t.status === 'Open' && <OrganiserControls tournament={t} />}
 
-      <h2>Bracket</h2>
+      <h2 ref={bracketHeadingRef} tabIndex={-1}>Bracket</h2>
       {selected && selectedMatch && (
         <ReportScoreForm
           key={selectedMatch.id}
           tournament={t}
           match={selectedMatch}
           action={selected.action}
-          onClose={() => setSelected(null)}
+          onClose={closeForm}
         />
       )}
       <Bracket tournament={t} selectedMatchId={selected?.matchId ?? null} onSelectMatch={selectMatch} />

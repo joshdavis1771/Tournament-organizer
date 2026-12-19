@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import * as api from '../api/endpoints'
 import type { Match, ReportOutcome, Tournament } from '../api/types'
@@ -23,6 +23,15 @@ export function ReportScoreForm({ tournament, match, action, onClose }: ReportSc
   const [scoreOne, setScoreOne] = useState(match.scoreOne?.toString() ?? '')
   const [scoreTwo, setScoreTwo] = useState(match.scoreTwo?.toString() ?? '')
   const [message, setMessage] = useState<string | null>(null)
+
+  // Keyboard and screen reader users are taken to the form when it opens, and to the
+  // message once it's saved, so it's read out (the Save button they were on has gone)
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const messageRef = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (message) messageRef.current?.focus()
+    else headingRef.current?.focus()
+  }, [message])
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -51,7 +60,7 @@ export function ReportScoreForm({ tournament, match, action, onClose }: ReportSc
   if (message) {
     return (
       <div className="panel report-form">
-        <p role="status" className="success">{message}</p>
+        <p role="status" className="success" ref={messageRef} tabIndex={-1}>{message}</p>
         <div className="actions">
           <button type="button" className="secondary" onClick={onClose}>Close</button>
         </div>
@@ -61,7 +70,7 @@ export function ReportScoreForm({ tournament, match, action, onClose }: ReportSc
 
   return (
     <form className="panel report-form" onSubmit={submit} aria-label="Match score">
-      <h3>{action === 'report' ? 'Report the score' : 'Correct the result'}</h3>
+      <h3 ref={headingRef} tabIndex={-1}>{action === 'report' ? 'Report the score' : 'Correct the result'}</h3>
       {action === 'correct' && (
         <p className="muted">If the winner changes, matches they've played since are undone.</p>
       )}

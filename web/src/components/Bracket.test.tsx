@@ -58,11 +58,18 @@ describe('Bracket', () => {
     const onSelect = vi.fn()
     renderBracket(fourPlayers({ myEntryId: 3 }), onSelect)
 
-    const buttons = screen.getAllByRole('button', { name: 'Report score' })
+    const buttons = screen.getAllByRole('button', { name: /^Report score/ })
     expect(buttons).toHaveLength(1)
 
     await userEvent.click(buttons[0])
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 2 }))
+  })
+
+  it('names the match on each button, for screen readers', () => {
+    renderBracket(fourPlayers({ isOrganiser: true }))
+
+    expect(screen.getByRole('button', { name: 'Correct result: Alex v Sam' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Report score: Jordan v Riley' })).toBeInTheDocument()
   })
 
   it('shows no buttons to someone watching', () => {

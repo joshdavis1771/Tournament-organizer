@@ -2,11 +2,23 @@
 
 A web app for running small gaming tournaments with friends, a club or a stream community. You create a tournament, players sign up, and the app builds the bracket, tracks results as matches finish, and keeps a ranking of every player across all the tournaments they've played.
 
-> **Status:** in progress. I'm building this in stages (see the [roadmap](#roadmap)). Nothing below is deployed yet.
+> **Status:** the app works end to end locally. The Terraform and pipeline for Azure are written and validated but not deployed yet (see the [roadmap](#roadmap)).
 >
 > **Live demo:** _coming soon_
 
 Built with **C# / ASP.NET Core**, **SQL Server**, **React + TypeScript**, and deployed to **Azure** with **Terraform** and an **Azure DevOps** pipeline.
+
+---
+
+## Screenshots
+
+| A finished tournament | Reporting a score |
+| --- | --- |
+| ![A finished 12-player bracket with byes for the top seeds, rating changes on every match and a banner saying Alex won](docs/screenshots/finished-bracket.png) | ![The organiser's view of a bracket in progress, with the score form open above it](docs/screenshots/report-score.png) |
+
+| Leaderboard | Player profile | On a phone |
+| --- | --- | --- |
+| ![The Street Fighter 6 leaderboard, ranked by rating](docs/screenshots/leaderboard.png) | ![Alex's profile with tournaments won, ratings per game and recent matches](docs/screenshots/player-profile.png) | ![The bracket on a narrow screen, scrolling sideways](docs/screenshots/mobile-bracket.png) |
 
 ---
 
@@ -56,7 +68,7 @@ I'm a full stack developer coming from React, TypeScript, Node and SQL, and I'm 
 | Auth | **ASP.NET Core Identity** with bearer tokens | Built into the framework, stores users in the same database, and works with a separate front end |
 | Validation | **FluentValidation** | Keeps rules like "a tournament needs at least 2 players" out of the controllers and easy to test |
 | Front end | **React + TypeScript**, Vite, TanStack Query | I already know React well, so the learning time goes into .NET and Azure. TanStack Query handles fetching, caching and loading states |
-| Styling | **Plain CSS** (CSS modules) | No framework to learn, and drawing a bracket is a good CSS grid exercise |
+| Styling | **Plain CSS**, one stylesheet with CSS variables | No framework to learn, and laying out a bracket with flexbox is a good CSS exercise |
 | Tests | **xUnit**, `WebApplicationFactory` for API integration tests, Vitest for the front end | Unit tests for seeding, byes, advancing and ratings; integration tests for each endpoint |
 | Infrastructure | **Terraform** (`azurerm` provider) | Every Azure resource is defined in code, so the whole environment can be created or torn down with one command |
 | CI/CD | **Azure DevOps Pipelines** (YAML) | Builds and tests every push, then runs Terraform and deploys the API and front end |
@@ -239,7 +251,7 @@ dotnet ef database update --project ../BracketNight.Infrastructure
 dotnet watch
 ```
 
-The API runs at `https://localhost:5001`. In development it seeds a few games, 12 demo players with different ratings and one finished tournament, so the bracket and leaderboard have something to show.
+The API runs at `https://localhost:5001`. In development it seeds a few games, 12 demo players with different ratings and three tournaments (one finished, one in progress, one open for sign-ups), so the bracket and leaderboard have something to show.
 
 ### 3. Run the front end
 
@@ -262,6 +274,16 @@ cd web && npm test     # front end tests
 
 ---
 
+## Accessibility
+
+I checked every page with [axe](https://github.com/dequelabs/axe-core) in a real browser (WCAG 2.2 AA rules), signed out and signed in as an organiser, including the error and score form states. There are no violations. I also checked the things axe can't see:
+
+- **Keyboard:** the first Tab press reaches a "Skip to content" link, every control has a visible focus ring, and opening the score form moves focus into it. Saving moves focus to the result message so screen readers read it out, and closing the form puts focus back on the match's button
+- **Screen readers:** each round of the bracket is a labelled region, winners are announced with "(winner)", and each match's button says which match it's for ("Report score: Casey v Jordan"), not just "Report score"
+- **Small screens:** at 320 pixels wide nothing scrolls sideways except the bracket and tables, which scroll inside their own box
+
+---
+
 ## Deployment
 
 The cloud environment is defined in `infra/` and deployed by `azure-pipelines.yml`. Nothing is created by hand in the Azure portal, apart from the one-off setup below.
@@ -276,6 +298,7 @@ The cloud environment is defined in `infra/` and deployed by `azure-pipelines.ym
 | Static Web App (free tier) | Hosts the React build |
 | Key Vault | Stores the database connection string; the Web App reads it with its managed identity, and the pipeline reads it to run migrations |
 | Log Analytics workspace and Application Insights | Logs, request traces and errors |
+| Alerts and an action group (`alerts.tf`) | Email me when the API returns errors, throws exceptions, gets slow or fails its health check. Set `alert_email` in `envs/dev.tfvars` |
 
 Terraform state is kept in an Azure Storage account so the pipeline and my laptop share the same state.
 
@@ -358,7 +381,7 @@ I'm building this in stages, with each stage ending in something that runs.
 - [x] **Stage 6: Accounts and roles.** ASP.NET Core Identity, bearer tokens, organiser-only actions, a test proving a player can't change someone else's result
 - [x] **Stage 7: React front end.** Sign in, create and join a tournament, the bracket view, report a result, player profiles, leaderboard
 - [ ] **Stage 8: Azure with Terraform and Azure DevOps.** Write the Terraform, deploy once from my machine, then move build, Terraform and deploy into `azure-pipelines.yml` with an approval gate. Add the live link to the top of this README
-- [ ] **Stage 9: Polish.** Screenshots in this README, Application Insights alerts for errors, accessibility check on the front end
+- [x] **Stage 9: Polish.** Screenshots in this README, Application Insights alerts for errors, accessibility check on the front end
 
 ### Stretch goals
 

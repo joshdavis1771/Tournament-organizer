@@ -26,6 +26,12 @@ variable "app_service_sku" {
   default     = "B1"
 }
 
+variable "alert_email" {
+  description = "Where alert emails go (see alerts.tf). Leave empty to see alerts only in the portal."
+  type        = string
+  default     = ""
+}
+
 variable "sql_admin_login" {
   description = "SQL server admin user name. The password is generated and kept in Key Vault."
   type        = string
